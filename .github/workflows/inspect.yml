@@ -1,0 +1,38 @@
+name: Inspect GitHub OIDC claims
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/inspect.yml']
+permissions: {}
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check non-cloud audience and subject structure without exporting tokens
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const env = process.env
+            const [owner, repo] = env.GITHUB_REPOSITORY.split('/')
+            const aud = 'https://example.invalid/oidc-inspection'
+            const token = await core.getIDToken(aud)
+            const c = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
+            const immutable = owner + '@' + env.GITHUB_REPOSITORY_OWNER_ID + '/' + repo + '@' + env.GITHUB_REPOSITORY_ID
+            const sub = name => 'repo:' + name + ':ref:refs/heads/main'
+            const mode = c.sub === sub(immutable) ? 'immutable' :
+                         c.sub === sub(env.GITHUB_REPOSITORY) ? 'legacy' : 'custom'
+            if (c.iss !== 'https://token.actions.githubusercontent.com' || c.aud !== aud ||
+                c.ref !== env.GITHUB_REF || c.repository_id !== env.GITHUB_REPOSITORY_ID ||
+                c.repository_owner_id !== env.GITHUB_REPOSITORY_OWNER_ID ||
+                c.exp <= Date.now() / 1000 || mode === 'custom') {
+              return core.setFailed('Unexpected claims. Check repository OIDC configuration.')
+            }
+            core.info('Subject format = ' + mode)
+            await core.summary.addHeading('GitHub issuance check')
+              .addRaw('Issuer, audience, repository IDs, expiry and main ref matched. Subject format = ' + mode +
+              '. Payload inspection only. No cloud token exchange.').write()
