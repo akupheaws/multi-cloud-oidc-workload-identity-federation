@@ -1,0 +1,12 @@
+.terraform/
+*.tfstate*
+*.tfvars*
+*.tfplan
+*.plan
+*.auto.tfvars*
+.env*
+gha-creds-*.json
+__pycache__/
+*.pem
+*.key
+out/

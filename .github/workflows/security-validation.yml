@@ -1,0 +1,26 @@
+name: Federation controls
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/lint.sh
+      - run: python3 -m unittest discover -s tests -v
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.12.2
+      - run: terraform fmt -check -recursive terraform
+      - name: Validate independent roots with mock providers
+        run: |
+          set -euo pipefail
+          for root in modules/subject aws azure gcp; do
+            terraform -chdir="terraform/$root" init -backend=false -lockfile=readonly
+            terraform -chdir="terraform/$root" validate
+            terraform -chdir="terraform/$root" test
+          done

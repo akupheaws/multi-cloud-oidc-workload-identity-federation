@@ -1,0 +1,57 @@
+name: gcp OIDC read check
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Protected environment stage
+        type: choice
+        required: true
+        default: dev
+        options: [dev, prod]
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && (inputs.stage == 'dev' || inputs.stage == 'prod')
+    environment: gcp-${{ inputs.stage }}
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_PROVIDER: ${{ vars.GCP_PROVIDER }}
+      GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+    steps:
+      - name: Require configured environment variables
+        run: |
+          set -euo pipefail
+          for key in GCP_PROJECT_ID GCP_PROVIDER GCP_SERVICE_ACCOUNT; do
+            test -n "${!key:-}" || { echo "Missing $key"; exit 1; }
+          done
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: auth
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          audience: https://iam.googleapis.com/${{ vars.GCP_PROVIDER }}
+          create_credentials_file: false
+          export_environment_variables: false
+          token_format: access_token
+          access_token_lifetime: 600s
+      - name: Verify project metadata without writing credentials to disk
+        env:
+          ACCESS: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python - <<'PYTHON'
+          import json, os, re, http.client
+          project = os.environ["GCP_PROJECT_ID"]
+          if not re.fullmatch("[a-z][a-z0-9-]{4,28}[a-z0-9]", project):
+              raise SystemExit("Invalid project ID")
+          conn = http.client.HTTPSConnection("cloudresourcemanager.googleapis.com", timeout=15)
+          conn.request("GET", "/v3/projects/"+project, headers={"Authorization": "Bearer "+os.environ["ACCESS"]})
+          response = conn.getresponse()
+          if response.status != 200 or json.load(response)["projectId"] != project:
+              raise SystemExit("Project read failed")
+          PYTHON
+          echo 'Google Cloud project check passed.' >> "$GITHUB_STEP_SUMMARY"
