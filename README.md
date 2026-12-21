@@ -58,4 +58,4 @@ for root in modules/subject aws azure gcp; do
 done
 ```
 
-[Editable five-page Lucidchart document](https://lucid.app/lucidchart/1e2d3e07-c3ed-4228-bb3e-8e132d75b9f1/edit) requires document access. [PNG exports](architecture) are available in this repository.
+[Edit the overview in Lucidchart](https://lucid.app/lucidchart/54a3ac5b-db84-4d01-ab30-1b11ceb0b291/edit) with document access. [PNG exports](architecture) are available in this repository.
